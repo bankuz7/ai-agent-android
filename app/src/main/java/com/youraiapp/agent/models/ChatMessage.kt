@@ -1,12 +1,15 @@
 package com.youraiapp.agent.models
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
 data class ChatMessage(
     val role: Role,
     val content: String? = null,
+    @SerialName("tool_calls")
     val toolCalls: List<ToolCall>? = null,
+    @SerialName("tool_call_id")
     val toolCallId: String? = null,
     val name: String? = null
 ) {
@@ -57,7 +60,9 @@ data class LLMRequest(
 data class LLMMessage(
     val role: String,
     val content: String? = null,
+    @SerialName("tool_calls")
     val toolCalls: List<ToolCall>? = null,
+    @SerialName("tool_call_id")
     val toolCallId: String? = null,
     val name: String? = null
 )
@@ -65,6 +70,7 @@ data class LLMMessage(
 @Serializable
 data class LLMResponse(
     val id: String,
+    @SerialName("object")
     val `object`: String,
     val choices: List<Choice>,
     val usage: Usage? = null
@@ -75,6 +81,7 @@ data class Choice(
     val index: Int,
     val message: LLMMessage? = null,
     val delta: Delta? = null,
+    @SerialName("finish_reason")
     val finishReason: String? = null
 )
 
@@ -82,13 +89,17 @@ data class Choice(
 data class Delta(
     val role: String? = null,
     val content: String? = null,
+    @SerialName("tool_calls")
     val toolCalls: List<ToolCall>? = null
 )
 
 @Serializable
 data class Usage(
+    @SerialName("prompt_tokens")
     val promptTokens: Int,
+    @SerialName("completion_tokens")
     val completionTokens: Int,
+    @SerialName("total_tokens")
     val totalTokens: Int
 )
 
