@@ -1,0 +1,144 @@
+name: Build & Deploy
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v3
+      - run: ./gradlew lint detekt
+        name: Run linters
+
+  unit-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v3
+      - run: ./gradlew testDebugUnitTest
+        name: Run unit tests
+
+  build-proot:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        target: [aarch64-linux-musl, x86_64-linux-musl]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache musl toolchain
+        uses: actions/cache@v3
+        with:
+          path: ~/musl-cross
+          key: musl-${{ matrix.target }}-${{ hashFiles('scripts/build-proot.sh') }}
+      - run: |
+          chmod +x scripts/build-proot.sh
+          ./scripts/build-proot.sh ${{ matrix.target }}
+        name: Cross-compile proot
+      - uses: actions/upload-artifact@v4
+        with:
+          name: proot-${{ matrix.target }}
+          path: build/proot-${{ matrix.target }}
+          retention-days: 7
+
+  instrumentation-test:
+    needs: [unit-test, build-proot]
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Download proot binaries
+        uses: actions/download-artifact@v4
+        with:
+          pattern: proot-*
+          path: app/src/main/jniLibs/
+      - run: |
+          mkdir -p app/src/main/jniLibs/arm64-v8a app/src/main/jniLibs/x86_64
+          cp build/proot-aarch64-linux-musl app/src/main/jniLibs/arm64-v8a/libproot.so
+          cp build/proot-x86_64-linux-musl app/src/main/jniLibs/x86_64/libproot.so
+      - run: ./gradlew assembleDebugAndroidTest assembleDebug
+        name: Build test APK
+      - uses: google-github-actions/firebase-test-lab@v2
+        with:
+          project: ${{ secrets.FIREBASE_PROJECT_ID }}
+          devices: |
+            - model: redfin
+              version: 30
+            - model: blueline
+              version: 29
+            - model: oriole
+              version: 33
+          test: app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          app: app/build/outputs/apk/debug/app-debug.apk
+
+  build-release:
+    needs: [lint, unit-test]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v3
+      - name: Download proot binaries
+        uses: actions/download-artifact@v4
+        with:
+          pattern: proot-*
+          path: app/src/main/jniLibs/
+      - name: Assemble release
+        run: ./gradlew assembleRelease bundleRelease
+        env:
+          ORG_GRADLE_PROJECT_ANDROID_SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_ANDROID_SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          ORG_GRADLE_PROJECT_ANDROID_SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-release
+          path: |
+            app/build/outputs/apk/release/app-release.apk
+            app/build/outputs/bundle/release/app-release.aab
+          retention-days: 30
+
+  deploy:
+    needs: [build-release, instrumentation-test]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.2'
+      - uses: actions/download-artifact@v4
+        with:
+          name: app-release
+          path: build/outputs/
+      - name: Deploy to Play Store (Internal Track)
+        run: |
+          gem install fastlane
+          fastlane supply \
+            --aab build/outputs/bundle/release/app-release.aab \
+            --track internal \
+            --json_key_data "${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}"

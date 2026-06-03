@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AI Agent</string>
+    <string name="foreground_channel_name">AI Agent Service</string>
+    <string name="foreground_channel_desc">Background AI agent processing</string>
+    <string name="notification_agent_running">AI Agent is running</string>
+    <string name="settings_title">Settings</string>
+    <string name="base_url_label">Base URL</string>
+    <string name="base_url_placeholder">https://api.openai.com</string>
+    <string name="api_key_label">API Key</string>
+    <string name="api_key_placeholder">sk-...</string>
+    <string name="save_button">Save</string>
+    <string name="model_label">Model</string>
+    <string name="model_placeholder">gpt-4o</string>
+    <string name="chat_hint">Type a message...</string>
+    <string name="send_button">Send</string>
+    <string name="tab_chat">Chat</string>
+    <string name="tab_settings">Settings</string>
+    <string name="settings_saved">Settings saved</string>
+</resources>
