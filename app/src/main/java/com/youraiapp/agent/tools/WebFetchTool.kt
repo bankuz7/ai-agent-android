@@ -40,7 +40,7 @@ class WebFetchTool : AgentTool {
             ?: return "Error: missing 'url' argument"
         val method = obj["method"]?.jsonPrimitive?.content ?: "GET"
 
-        val command = "curl -sL -X $METHOD \"$url\" 2>&1 || wget -qO- \"$url\" 2>&1 || echo 'Failed to fetch URL'"
+        val command = "curl -sL -X $method \"$url\" 2>&1 || wget -qO- \"$url\" 2>&1 || echo 'Failed to fetch URL'"
         val result = proot.executeCommand(command, 15_000L)
         return result.stdout
     }

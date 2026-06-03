@@ -37,7 +37,9 @@ class ShellTool : AgentTool {
         val obj = json.decodeFromString<JsonObject>(args)
         val command = obj["command"]?.jsonPrimitive?.content
             ?: return "Error: missing 'command' argument"
-        val timeout = obj["timeout"]?.jsonPrimitive?.content?.toLongOrNull() ?: 30_000L
+        val timeout = obj["timeout"]?.let {
+            try { it.jsonPrimitive.content.toLong() } catch (_: Exception) { 30_000L }
+        } ?: 30_000L
 
         val result = proot.executeCommand(command, timeout)
         return if (result.isTimeout) {

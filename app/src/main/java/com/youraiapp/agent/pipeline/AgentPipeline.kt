@@ -23,10 +23,10 @@ class AgentPipeline(
             role = ChatMessage.Role.SYSTEM,
             content = session.systemPrompt
         )
-
         messages.add(ChatMessage(role = ChatMessage.Role.USER, content = userInput))
 
-        val allMessages = listOf(systemMessage) + messages
+        val allMessages = mutableListOf(systemMessage)
+        allMessages.addAll(messages)
 
         for (turn in 1..config.maxTurns) {
             emit(AgentEvent.Thought("Processing turn $turn..."))
@@ -41,6 +41,8 @@ class AgentPipeline(
 
             var hasToolCall = false
             var fullText = StringBuilder()
+            val toolCalls = mutableListOf<ToolCall>()
+            var toolCallIdCounter = 0
 
             for (event in events) {
                 when (event) {
@@ -57,25 +59,46 @@ class AgentPipeline(
                             prootManager
                         )
                         emit(AgentEvent.ToolResult(event.name, result))
+
+                        toolCalls.add(
+                            ToolCall(
+                                id = event.id ?: "call_${++toolCallIdCounter}",
+                                function = FunctionCall(
+                                    name = event.name,
+                                    arguments = event.args
+                                )
+                            )
+                        )
                         allMessages.add(
                             ChatMessage(
                                 role = ChatMessage.Role.TOOL,
                                 content = result,
                                 name = event.name,
-                                toolCallId = event.args
+                                toolCallId = event.id ?: "call_${toolCallIdCounter}"
                             )
                         )
                     }
                     is AgentEvent.Complete -> {
-                        if (fullText.isNotEmpty()) {
+                        val text = fullText.toString()
+                        if (hasToolCall) {
                             allMessages.add(
                                 ChatMessage(
                                     role = ChatMessage.Role.ASSISTANT,
-                                    content = fullText.toString()
+                                    content = text.ifEmpty { null },
+                                    toolCalls = toolCalls.toList()
                                 )
                             )
-                        }
-                        if (!hasToolCall) {
+                            emit(AgentEvent.Complete)
+                            return@flow
+                        } else {
+                            if (text.isNotEmpty()) {
+                                allMessages.add(
+                                    ChatMessage(
+                                        role = ChatMessage.Role.ASSISTANT,
+                                        content = text
+                                    )
+                                )
+                            }
                             emit(AgentEvent.Complete)
                             return@flow
                         }

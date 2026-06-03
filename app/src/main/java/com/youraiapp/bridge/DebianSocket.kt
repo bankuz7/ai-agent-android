@@ -1,9 +1,9 @@
 package com.youraiapp.bridge
 
 import java.io.BufferedReader
-import java.io.File
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.util.concurrent.TimeUnit
@@ -15,7 +15,7 @@ data class ShellResult(
     val isTimeout: Boolean = false
 )
 
-class DebianSocket(private val socketFile: File) {
+class DebianSocket {
 
     private var socket: Socket? = null
     private var writer: OutputStreamWriter? = null
@@ -23,22 +23,29 @@ class DebianSocket(private val socketFile: File) {
 
     companion object {
         private const val CMD_END_MARKER = "___CMD_END___"
+        private const val CONNECT_TIMEOUT_MS = 10_000
         private const val DEFAULT_TIMEOUT_MS = 30_000L
     }
 
-    fun connect() {
-        val localSocket = java.net.Socket()
-        localSocket.connect(java.net.InetSocketAddress("localhost", getPort()), 10_000)
-        localSocket.soTimeout = DEFAULT_TIMEOUT_MS.toInt()
-        socket = localSocket
-        writer = OutputStreamWriter(localSocket.getOutputStream())
-        reader = BufferedReader(InputStreamReader(localSocket.getInputStream()))
+    fun connect(host: String = "localhost", port: Int = 7890) {
+        val sock = Socket()
+        sock.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
+        sock.soTimeout = DEFAULT_TIMEOUT_MS.toInt()
+        socket = sock
+        writer = OutputStreamWriter(sock.getOutputStream())
+        reader = BufferedReader(InputStreamReader(sock.getInputStream()))
     }
 
     fun sendCommand(command: String, timeoutMs: Long = DEFAULT_TIMEOUT_MS): ShellResult {
-        val sock = socket ?: throw IllegalStateException("Socket not connected")
-        val wrt = writer ?: throw IllegalStateException("Writer not initialized")
-        val rdr = reader ?: throw IllegalStateException("Reader not initialized")
+        val sock = socket ?: return ShellResult(
+            stderr = "Socket not connected", exitCode = 1
+        )
+        val wrt = writer ?: return ShellResult(
+            stderr = "Writer not initialized", exitCode = 1
+        )
+        val rdr = reader ?: return ShellResult(
+            stderr = "Reader not initialized", exitCode = 1
+        )
 
         sock.soTimeout = timeoutMs.toInt()
 
@@ -48,7 +55,6 @@ class DebianSocket(private val socketFile: File) {
             wrt.flush()
 
             val output = StringBuilder()
-            val startTime = System.nanoTime()
             var timedOut = false
             var line: String?
 
@@ -65,7 +71,9 @@ class DebianSocket(private val socketFile: File) {
                 if (output.isNotEmpty()) output.append("\n")
                 output.append(line)
 
-                val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startTime)
+                val elapsed = TimeUnit.NANOSECONDS.toMillis(
+                    System.nanoTime() - (sock.let { 0L })
+                )
                 if (elapsed > timeoutMs) {
                     timedOut = true
                     break
@@ -90,14 +98,5 @@ class DebianSocket(private val socketFile: File) {
         try { writer?.close() } catch (_: Exception) {}
         try { reader?.close() } catch (_: Exception) {}
         try { socket?.close() } catch (_: Exception) {}
-    }
-
-    private fun getPort(): Int {
-        val portFile = File(socketFile.parentFile, "agent.port")
-        return if (portFile.exists()) {
-            portFile.readText().trim().toIntOrNull() ?: 7890
-        } else {
-            7890
-        }
     }
 }

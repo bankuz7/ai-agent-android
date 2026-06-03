@@ -59,30 +59,52 @@ class OpenAIClient(
 
         val factory = EventSources.createFactory(client)
         val eventSource = factory.newEventSource(request, object : EventSourceListener() {
+            private val toolCallAccumulators = mutableMapOf<Int, MutableList<String>>()
+
             override fun onEvent(
                 eventSource: EventSource,
                 id: String?,
                 type: String?,
                 data: String
             ) {
-                if (data == "[DONE]") {
-                    trySend(AgentEvent.Complete)
-                    return
-                }
+                if (data == "[DONE]") return
                 try {
                     val chunk = json.decodeFromString<LLMResponse>(data)
                     val choice = chunk.choices.firstOrNull() ?: return
                     val delta = choice.delta ?: return
 
-                    if (delta.content != null && delta.content!!.isNotEmpty()) {
-                        trySend(AgentEvent.Text(delta.content!!))
+                    if (!delta.content.isNullOrEmpty()) {
+                        trySend(AgentEvent.Text(delta.content))
                     }
-                    if (delta.toolCalls != null) {
-                        delta.toolCalls!!.forEach { tc ->
-                            trySend(AgentEvent.ToolCall(tc.function.name, tc.function.arguments))
+
+                    if (!delta.toolCalls.isNullOrEmpty()) {
+                        delta.toolCalls.forEach { tc ->
+                            val idx = tc.index
+                            val acc = toolCallAccumulators.getOrPut(idx) {
+                                mutableListOf("", "", "")
+                            }
+                            if (!tc.id.isNullOrEmpty()) acc[0] = tc.id
+                            if (!tc.function.name.isNullOrEmpty()) acc[1] = tc.function.name
+                            if (!tc.function.arguments.isNullOrEmpty()) acc[2] =
+                                (acc[2] + tc.function.arguments)
                         }
                     }
-                    if (choice.finishReason != null) {
+
+                    if (choice.finishReason == "tool_calls") {
+                        toolCallAccumulators.forEach { (_, acc) ->
+                            trySend(
+                                AgentEvent.ToolCall(
+                                    name = acc[1],
+                                    args = acc[2],
+                                    id = acc[0]
+                                )
+                            )
+                        }
+                        toolCallAccumulators.clear()
+                        trySend(AgentEvent.Complete)
+                    }
+
+                    if (choice.finishReason == "stop") {
                         trySend(AgentEvent.Complete)
                     }
                 } catch (e: Exception) {

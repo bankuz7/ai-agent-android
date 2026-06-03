@@ -22,7 +22,7 @@ Think step by step and use tools as needed.
 
 sealed interface AgentEvent {
     data class Thought(val text: String) : AgentEvent
-    data class ToolCall(val name: String, val args: String) : AgentEvent
+    data class ToolCall(val name: String, val args: String, val id: String? = null) : AgentEvent
     data class ToolResult(val name: String, val result: String) : AgentEvent
     data class Text(val text: String) : AgentEvent
     data object Complete : AgentEvent

@@ -39,7 +39,7 @@ class ChatViewModel @Inject constructor(
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
     private var llmClient: LLMClient? = null
-    private var pipeline: AgentPipeline? = null
+    private var agentPipeline: AgentPipeline? = null
     private var messageIdCounter = 0L
 
     init {
@@ -48,7 +48,7 @@ class ChatViewModel @Inject constructor(
                 _uiState.update { it.copy(config = config) }
                 if (config.apiKey.isNotBlank()) {
                     llmClient = OpenAIClient(config.baseUrl, config.apiKey)
-                    pipeline = AgentPipeline(
+                    agentPipeline = AgentPipeline(
                         llmClient!!,
                         ToolRegistry(),
                         prootManager
@@ -72,15 +72,16 @@ class ChatViewModel @Inject constructor(
         val text = _uiState.value.inputText.trim()
         if (text.isEmpty() || _uiState.value.isProcessing) return
 
+        val userMsg = ChatMessageDisplay(
+            id = ++messageIdCounter,
+            role = ChatMessage.Role.USER,
+            content = text
+        )
         _uiState.update {
             it.copy(
                 inputText = "",
                 isProcessing = true,
-                messages = it.messages + ChatMessageDisplay(
-                    id = ++messageIdCounter,
-                    role = ChatMessage.Role.USER,
-                    content = text
-                )
+                messages = it.messages + userMsg
             )
         }
 
@@ -93,25 +94,27 @@ class ChatViewModel @Inject constructor(
                     prootManager.start()
                 }
 
-                val pipeline = pipeline
+                val pipeline = agentPipeline
                 if (pipeline == null) {
                     addAssistantMessage("Error: LLM not configured. Go to Settings and enter your API key.")
+                    _uiState.update { it.copy(isProcessing = false) }
                     return@launch
                 }
 
+                var assistantBuffer = ""
                 pipeline.run(text, session, config).collect { event ->
                     when (event) {
                         is AgentEvent.Text -> {
-                            appendToLastAssistantMessage(event.text)
+                            assistantBuffer += event.text
+                            updateLastAssistantMessage(assistantBuffer)
                         }
                         is AgentEvent.ToolCall -> {
-                            addAssistantMessage("[Tool: ${event.name}] Calling with args: ${event.args}")
+                            addAssistantMessage(
+                                "[Tool: ${event.name}] Calling with: ${event.args.take(100)}..."
+                            )
                         }
                         is AgentEvent.ToolResult -> {
-                            appendToLastAssistantMessage("\n[Result: ${event.result.take(200)}...]")
-                        }
-                        is AgentEvent.Thought -> {
-                            // Internal thought - could show in debug mode
+                            addAssistantMessage("[Result: ${event.result.take(200)}...]")
                         }
                         is AgentEvent.Complete -> {
                             _uiState.update { it.copy(isProcessing = false) }
@@ -120,6 +123,7 @@ class ChatViewModel @Inject constructor(
                             addAssistantMessage("Error: ${event.message}")
                             _uiState.update { it.copy(isProcessing = false) }
                         }
+                        else -> {}
                     }
                 }
             } catch (e: Exception) {
@@ -141,19 +145,18 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    private fun appendToLastAssistantMessage(text: String) {
+    private fun updateLastAssistantMessage(content: String) {
         _uiState.update { state ->
             val msgs = state.messages.toMutableList()
             val lastIdx = msgs.lastIndex
             if (lastIdx >= 0 && msgs[lastIdx].role == ChatMessage.Role.ASSISTANT) {
-                val last = msgs[lastIdx]
-                msgs[lastIdx] = last.copy(content = last.content + text)
+                msgs[lastIdx] = msgs[lastIdx].copy(content = content)
             } else {
                 msgs.add(
                     ChatMessageDisplay(
                         id = ++messageIdCounter,
                         role = ChatMessage.Role.ASSISTANT,
-                        content = text
+                        content = content
                     )
                 )
             }

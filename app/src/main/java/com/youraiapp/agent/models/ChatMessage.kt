@@ -20,15 +20,16 @@ data class ChatMessage(
 
 @Serializable
 data class ToolCall(
-    val id: String,
+    val id: String? = null,
+    val index: Int = 0,
     val type: String = "function",
     val function: FunctionCall
 )
 
 @Serializable
 data class FunctionCall(
-    val name: String,
-    val arguments: String
+    val name: String? = null,
+    val arguments: String? = null
 )
 
 @Serializable
