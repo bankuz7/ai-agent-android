@@ -5,6 +5,9 @@ import com.youraiapp.agent.models.ToolFunction
 import com.youraiapp.bridge.ProotManager
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 class FileReadTool : AgentTool {
@@ -15,16 +18,16 @@ class FileReadTool : AgentTool {
         function = ToolFunction(
             name = "file_read",
             description = "Read the contents of a file from the Debian filesystem.",
-            parameters = mapOf(
-                "type" to "object",
-                "properties" to mapOf(
-                    "path" to mapOf(
-                        "type" to "string",
-                        "description" to "Absolute path to the file"
-                    )
-                ),
-                "required" to listOf("path")
-            )
+            parameters = buildJsonObject {
+                put("type", "object")
+                putJsonObject("properties") {
+                    putJsonObject("path") {
+                        put("type", "string")
+                        put("description", "Absolute path to the file")
+                    }
+                }
+                put("required", listOf("path"))
+            }
         )
     )
 

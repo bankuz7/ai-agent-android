@@ -5,6 +5,9 @@ import com.youraiapp.agent.models.ToolFunction
 import com.youraiapp.bridge.ProotManager
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 class ShellTool : AgentTool {
@@ -15,20 +18,20 @@ class ShellTool : AgentTool {
         function = ToolFunction(
             name = "shell",
             description = "Execute a bash command in the Debian environment. Use this to run any Linux command, install packages, manipulate files, or run scripts.",
-            parameters = mapOf(
-                "type" to "object",
-                "properties" to mapOf(
-                    "command" to mapOf(
-                        "type" to "string",
-                        "description" to "The bash command to execute"
-                    ),
-                    "timeout" to mapOf(
-                        "type" to "number",
-                        "description" to "Timeout in milliseconds (default 30000)"
-                    )
-                ),
-                "required" to listOf("command")
-            )
+            parameters = buildJsonObject {
+                put("type", "object")
+                putJsonObject("properties") {
+                    putJsonObject("command") {
+                        put("type", "string")
+                        put("description", "The bash command to execute")
+                    }
+                    putJsonObject("timeout") {
+                        put("type", "number")
+                        put("description", "Timeout in milliseconds (default 30000)")
+                    }
+                }
+                put("required", listOf("command"))
+            }
         )
     )
 

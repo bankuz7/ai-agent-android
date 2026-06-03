@@ -5,6 +5,9 @@ import com.youraiapp.agent.models.ToolFunction
 import com.youraiapp.bridge.ProotManager
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 class WebFetchTool : AgentTool {
@@ -15,21 +18,21 @@ class WebFetchTool : AgentTool {
         function = ToolFunction(
             name = "web_fetch",
             description = "Fetch a URL and return its content as text. Useful for getting web pages, API responses, or downloading files.",
-            parameters = mapOf(
-                "type" to "object",
-                "properties" to mapOf(
-                    "url" to mapOf(
-                        "type" to "string",
-                        "description" to "The URL to fetch"
-                    ),
-                    "method" to mapOf(
-                        "type" to "string",
-                        "enum" to listOf("GET", "POST", "HEAD"),
-                        "description" to "HTTP method (default GET)"
-                    )
-                ),
-                "required" to listOf("url")
-            )
+            parameters = buildJsonObject {
+                put("type", "object")
+                putJsonObject("properties") {
+                    putJsonObject("url") {
+                        put("type", "string")
+                        put("description", "The URL to fetch")
+                    }
+                    putJsonObject("method") {
+                        put("type", "string")
+                        put("description", "HTTP method (default GET)")
+                        put("enum", listOf("GET", "POST", "HEAD"))
+                    }
+                }
+                put("required", listOf("url"))
+            }
         )
     )
 
